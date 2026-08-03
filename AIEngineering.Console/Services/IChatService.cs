@@ -1,4 +1,5 @@
-﻿using System;
+﻿using AIEngineering.Console.Models;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,6 +9,6 @@ namespace AIEngineering.Console.Services
 {
     public interface IChatService
     {
-        Task<string> AskAsync(string prompt);
+        Task<string> AskAsync(IReadOnlyList<ChatMessage> messages);
     }
 }

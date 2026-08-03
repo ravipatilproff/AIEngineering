@@ -24,12 +24,17 @@ A hands-on, production-oriented AI Engineering project built using .NET. This re
 
 ### Phase 1 - LLM Fundamentals
 - [x] Project Setup
-- [x] Google Gemini Integration
-- [ ] Interactive Chat Application
-- [ ] Streaming Responses
+- [x] Gemini Integration
+- [x] Interactive Chat
+- [x] Conversation Memory
 - [ ] System Prompts
-- [ ] Conversation History
-- [ ] Prompt Engineering
+- [ ] Streaming Responses
+- [ ] Embeddings
+- [ ] Vector Database
+- [ ] RAG
+- [ ] Function Calling
+- [ ] AI Agents
+
 
 ### Phase 2 - AI Engineering
 - [ ] Embeddings
