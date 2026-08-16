@@ -9,6 +9,7 @@ namespace AIEngineering.Console.Services
 {
     public interface IChatService
     {
-        Task<string> AskAsync(IReadOnlyList<ChatMessage> messages);
+        Task<string> AskAsync(ChatRequest chatRequest);
+        Task<List<string>> ListModelsAsync();   
     }
 }

@@ -21,13 +21,38 @@ namespace AIEngineering.Console.Services
             _options = options.Value;
             _client = new Client(apiKey: _options.ApiKey);
         }
-        public async Task<string> AskAsync(IReadOnlyList<ChatMessage> messages)
+        public async Task<string> AskAsync(ChatRequest chatRequest)
         {
-            var response = await _client.Models.GenerateContentAsync(
-                model: _options.Model,
-                contents: CreateContent(messages)
-            );
-            return response.Text ?? "No response";
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                try
+                {
+                    var response = await _client.Models.GenerateContentAsync(
+                    model: _options.Model,
+                    contents: CreateContent(chatRequest.Messages),
+                    config: new GenerateContentConfig()
+                    {
+                        Temperature = chatRequest.Temperature,
+                        SystemInstruction = new Content
+                        {
+                            Parts =
+                            [
+                                new Part
+                                {
+                                    Text = chatRequest.SystemPrompt
+                                }
+                            ]
+                        }
+                    });
+                    return response.Text ?? "No response";
+                }
+                catch (Google.GenAI.ServerError) when (attempt < 3)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(5 * attempt));
+                }
+                
+            }
+            return "Failed to get a response after 3 attempts.";
         }
         private List<Content> CreateContent(IReadOnlyList<ChatMessage> messages)
         {
@@ -38,14 +63,30 @@ namespace AIEngineering.Console.Services
             }).ToList();
             return contents;
         }
-        private string MapRole(Role role)
+        private string MapRole(ChatRole role)
         {
             return role switch
             {
-                Role.User => "user",
-                Role.Assistant => "model",
+                ChatRole.User => "user",
+                ChatRole.Assistant => "model",
                 _ => throw new NotSupportedException($"Role '{role}' is not supported.")
             };
+        }
+        public async Task<List<string>> ListModelsAsync()
+        {
+            var models = new List<string>();
+
+            var pager = await _client.Models.ListAsync();
+
+            await foreach (var model in pager)
+            {
+                if (model.Name?.Contains("embedding", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    models.Add($"{model.Name} | {model.DisplayName}");
+                }
+            }
+
+            return models;
         }
     }
 }

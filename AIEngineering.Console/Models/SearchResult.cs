@@ -6,10 +6,9 @@ using System.Threading.Tasks;
 
 namespace AIEngineering.Console.Models
 {
-    public enum Role
+    public class SearchResult
     {
-        User,
-        Assistant,
-        System
+        public DocumentChunk Chunk { get; set; } = null!;
+        public double Score { get; set; }
     }
 }

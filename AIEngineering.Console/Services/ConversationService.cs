@@ -13,13 +13,13 @@ namespace AIEngineering.Console.Services
 
         public void AddAssistantMessage(Conversation conversation, string message)
         {
-            ChatMessage chatMessage = CreateChatMessage(message, Role.Assistant);
+            ChatMessage chatMessage = CreateChatMessage(message, ChatRole.Assistant);
             conversation.Messages.Add(chatMessage);
         }
 
         public Conversation CreateConversation(string title)
         {
-            Conversation conversation = NewConversation(title);
+            Conversation conversation = CreateConversationModel(title);
             _conversations.Add(conversation.Id, conversation);
             return conversation;
         }
@@ -27,7 +27,7 @@ namespace AIEngineering.Console.Services
 
         public void AddUserMessage(Conversation conversation, string message)
         {
-            ChatMessage chatMessage = CreateChatMessage(message, Role.User);
+            ChatMessage chatMessage = CreateChatMessage(message, ChatRole.User);
             conversation.Messages.Add(chatMessage);
         }
 
@@ -43,11 +43,11 @@ namespace AIEngineering.Console.Services
         }
 
 
-        private ChatMessage CreateChatMessage(string message, Role role)
+        private ChatMessage CreateChatMessage(string message, ChatRole role)
         {
             return new() { Role = role, Content = message };
         }
-        private Conversation NewConversation(string title)
+        private Conversation CreateConversationModel(string title)
         {
             return new Conversation { Id = Guid.NewGuid(), Title = title };
         }

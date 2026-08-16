@@ -11,6 +11,7 @@ namespace AIEngineering.Console.Configuration
         public const string SectionName = "Gemini";
         public string ApiKey { get; set; } = string.Empty;
         public string Model { get; set; } = string.Empty;
+        public string EmbeddingModel { get; set; } = string.Empty;
 
     }
 }
