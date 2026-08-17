@@ -10,59 +10,22 @@ namespace AIEngineering.Console.Services
     public class VectorSearchService : IVectorSearchService
     {
         private readonly IEmbeddingService _embeddingService;
+        private readonly IDocumentChunkRepository _documentChunkRepository;
 
-        public VectorSearchService(IEmbeddingService embeddingService)
+        public VectorSearchService(IEmbeddingService embeddingService, IDocumentChunkRepository documentChunkRepository)
         {
             _embeddingService = embeddingService;
+            _documentChunkRepository = documentChunkRepository;
         }
 
-        public async Task<List<SearchResult>> SearchAsync(string query, IReadOnlyList<DocumentChunk> chunks, int topK)
+        public async Task<List<SearchResult>> SearchAsync(string query, int topK)
         {
             var queryEmbedding =
                 await _embeddingService.CreateEmbeddingAsync(query);
 
-            return chunks
-                .Select(chunk => new SearchResult
-                {
-                    Chunk = chunk,
-                    Score = CosineSimilarity(
-                        queryEmbedding,
-                        chunk.Embedding)
-                })
-                .OrderByDescending(x => x.Score)
-                .Take(topK)
-                .ToList();
-        }
-
-        private static double CosineSimilarity(
-            double[] vectorA,
-            double[] vectorB)
-        {
-            if (vectorA.Length != vectorB.Length)
-            {
-                throw new ArgumentException(
-                    "Vectors must have the same dimensions.");
-            }
-
-            double dotProduct = 0;
-            double magnitudeA = 0;
-            double magnitudeB = 0;
-
-            for (int i = 0; i < vectorA.Length; i++)
-            {
-                dotProduct += vectorA[i] * vectorB[i];
-
-                magnitudeA += vectorA[i] * vectorA[i];
-                magnitudeB += vectorB[i] * vectorB[i];
-            }
-
-            if (magnitudeA == 0 || magnitudeB == 0)
-            {
-                return 0;
-            }
-
-            return dotProduct /
-                   (Math.Sqrt(magnitudeA) * Math.Sqrt(magnitudeB));
+            return await _documentChunkRepository.SearchAsync(
+                queryEmbedding,
+                topK);
         }
     }
 }

@@ -9,9 +9,6 @@ namespace AIEngineering.Console.Services
 {
     public interface IVectorSearchService
     {
-        Task<List<SearchResult>> SearchAsync(
-            string query,
-            IReadOnlyList<DocumentChunk> chunks,
-            int topK);
+        Task<List<SearchResult>> SearchAsync(string query, int topK);
     }
 }

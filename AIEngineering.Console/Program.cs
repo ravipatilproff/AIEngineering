@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.ClearProviders();
@@ -25,39 +26,52 @@ builder.Services.AddSingleton<IChunkingService, ChunkingService>();
 builder.Services.AddSingleton<IEmbeddingService, GeminiEmbeddingService>();
 builder.Services.AddSingleton<IVectorSearchService, VectorSearchService>();
 builder.Services.AddSingleton<IPromptBuilder, PromptBuilder>();
+builder.Services.AddSingleton<IDocumentChunkRepository, PostgresDocumentChunkRepository>();
+builder.Services.AddSingleton<NpgsqlDataSource>(sp =>
+{
+    var connectionString =
+        sp.GetRequiredService<IConfiguration>()
+          .GetConnectionString("Postgres")
+        ?? throw new InvalidOperationException(
+            "Postgres connection string is not configured.");
+
+    var dataSourceBuilder =
+        new NpgsqlDataSourceBuilder(connectionString);
+
+    dataSourceBuilder.UseVector();
+
+    return dataSourceBuilder.Build();
+});
 
 var host = builder.Build();
 Console.WriteLine("AI Engineering Started...");
-
-var documentService =
-    host.Services.GetRequiredService<IDocumentService>();
-
-var document = await documentService.LoadDocumentAsync(
-    "Data/hr-policy.txt");
-
-//Console.WriteLine(document);
 
 var chatService = host.Services.GetRequiredService<IChatService>();
 var conversationService = host.Services.GetRequiredService<IConversationService>();
 var chunkingService = host.Services.GetRequiredService<IChunkingService>();
 var documentEmbeddingService = host.Services.GetRequiredService<IDocumentEmbeddingService>();
 var promptBuilder = host.Services.GetRequiredService<IPromptBuilder>();
-
+var documentChunkRepository = host.Services.GetRequiredService<IDocumentChunkRepository>();
+var vectorSearchService = host.Services.GetRequiredService<IVectorSearchService>();
 var conversation = conversationService.CreateConversation("AI Chat");
 
-
-var chunks = chunkingService.CreateChunks(document, "Data/hr-policy.txt");
-Console.WriteLine($"Total chunks: {chunks.Count}");
-
-foreach (var chunk in chunks)
+if (args.Contains("--ingest"))
 {
-    Console.WriteLine("===== CHUNK =====");
-    Console.WriteLine(chunk.Content);
-}
-await documentEmbeddingService.EmbedChunksAsync(chunks);
+    var source = "Data/hr-policy.txt";
+    var documentService = host.Services.GetRequiredService<IDocumentService>();
+    var document = await documentService.LoadDocumentAsync(source);
+    var chunks = chunkingService.CreateChunks(document, source);
+    await documentEmbeddingService.EmbedChunksAsync(chunks);
+    Console.WriteLine($"Total chunks: {chunks.Count}");
+    await documentChunkRepository.DeleteBySourceAsync(source);
+    await documentChunkRepository.AddRangeAsync(chunks);
 
-var vectorSearchService =
-    host.Services.GetRequiredService<IVectorSearchService>();
+    foreach (var chunk in chunks)
+    {
+        Console.WriteLine("===== CHUNK =====");
+        Console.WriteLine(chunk.Content);
+    }
+}
 
 
 while (true)
@@ -68,12 +82,12 @@ while (true)
     {
         break;
     }
-    if(string.IsNullOrWhiteSpace(prompt))
+    if (string.IsNullOrWhiteSpace(prompt))
     {
         continue;
     }
 
-    var vectorResult = await vectorSearchService.SearchAsync(prompt, chunks, 2);
+    var vectorResult = await vectorSearchService.SearchAsync(prompt, 2);
     conversationService.AddUserMessage(conversation, prompt);
 
     foreach (var result in vectorResult)
@@ -92,7 +106,7 @@ while (true)
 
     //Console.WriteLine("============================");
 
-    var chatRequest = promptBuilder.Build(conversation, vectorResult.Select(y=>y.Chunk).ToList());
+    var chatRequest = promptBuilder.Build(conversation, vectorResult.Select(y => y.Chunk).ToList());
 
     //Console.WriteLine("===== FINAL USER MESSAGE =====");
     //Console.WriteLine(chatRequest.Messages.Last().Content);

@@ -19,7 +19,7 @@ This repository documents the journey from making the first LLM API call to buil
 * Configuration & Options Pattern
 * Docker
 * Git & GitHub
-* PostgreSQL + pgvector (planned)
+* PostgreSQL + pgvector
 
 ---
 
@@ -38,7 +38,7 @@ This repository documents the journey from making the first LLM API call to buil
 * [x] Cosine Similarity
 * [x] Top-K Retrieval
 * [x] Basic RAG
-* [ ] Vector Database
+* [x] Vector Database
 * [ ] Function Calling
 * [ ] AI Agents
 
@@ -51,9 +51,9 @@ This repository documents the journey from making the first LLM API call to buil
 * [x] Vector Search from Scratch
 * [x] Retrieval-Augmented Generation (RAG)
 * [x] Prompt Builder
-* [ ] PostgreSQL + pgvector
+* [x] PostgreSQL + pgvector
 * [ ] Metadata Filtering
-* [ ] Similarity Thresholds
+* [x] Similarity Thresholds
 * [ ] Hybrid Search
 * [ ] Reranking
 * [ ] Retrieval Evaluation
@@ -133,7 +133,7 @@ AIEngineering
 
 # 🏗️ Current Architecture
 
-The project has evolved from a simple Gemini API integration into a basic RAG pipeline.
+The project has evolved from a simple Gemini API integration into a persistent RAG pipeline using PostgreSQL and pgvector.
 
 ```text
                     DOCUMENT INGESTION
@@ -151,55 +151,60 @@ The project has evolved from a simple Gemini API integration into a basic RAG pi
                 DocumentEmbeddingService
                            │
                            ▼
-                 Gemini Embedding API
+                  Gemini Embedding API
                            │
                            ▼
-                  Chunk Embeddings
-                           │
+                    3072-D Embeddings
                            │
                            ▼
-                   In-Memory Storage
+              PostgreSQL + pgvector
+                           │
+                           ▼
+                         STORAGE
 
 
                          QUERY
                            │
                            ▼
-                     User Question
+                    User Question
                            │
                            ▼
-                    Query Embedding
+                  Query Embedding
                            │
                            ▼
-                 VectorSearchService
+                  VectorSearchService
                            │
                            ▼
-                 Cosine Similarity
+              PostgreSQL + pgvector
                            │
                            ▼
-                    Top-K Chunks
+                     Top-K Results
+                           │
+                           ▼
+                 Similarity Threshold
                            │
                            ▼
                     PromptBuilder
                            │
                            ▼
-             System Prompt + Context
-             + Conversation + Question
+              System Prompt + Context
+              + Conversation + Question
                            │
                            ▼
                   GeminiChatService
                            │
                            ▼
-                    Gemini API
+                       Gemini API
                            │
                            ▼
-                       Response
+                        Response
 ```
 
----
+Document ingestion is separated from normal chat startup. The `--ingest` argument runs the indexing pipeline, while normal startup only performs query/retrieval and generation.
 
 # 🧠 Current RAG Implementation
 
-The current implementation builds RAG without a vector database.
+The current implementation uses PostgreSQL + pgvector for persistent vector storage and database-level similarity search.
 
 ## 1. Document Loading
 
@@ -250,21 +255,47 @@ The user's question is also converted into an embedding during retrieval.
 
 ## 4. Vector Search
 
-The current implementation performs vector search in memory.
-
-For every document chunk:
+The query is converted into an embedding and searched against stored vectors using PostgreSQL + pgvector.
 
 ```text
 Query Vector
      ↓
-Cosine Similarity
+PostgreSQL + pgvector
+     ↓
+Cosine Distance
      ↓
 Similarity Score
+     ↓
+Top-K Results
 ```
 
-The results are sorted by similarity and the highest-ranked chunks are selected.
+The application converts cosine distance into a similarity score and applies a retrieval threshold to filter weak matches before building the final prompt.
 
-## 5. Prompt Construction
+## 5. Document Ingestion
+
+Document indexing is separated from normal application startup.
+
+Run:
+
+```bash
+dotnet run --project AIEngineering.Console -- --ingest
+```
+
+The ingestion flow is:
+
+```text
+Document
+   ↓
+Chunk
+   ↓
+Embedding
+   ↓
+PostgreSQL + pgvector
+```
+
+Normal startup does not re-embed and insert the document.
+
+## 6. Prompt Construction
 
 `PromptBuilder` creates the request sent to Gemini.
 
@@ -282,7 +313,7 @@ Current Question
 
 The retrieved context is added only to the current request and does not become permanent conversation history.
 
-## 6. Grounded Generation
+## 7. Grounded Generation
 
 The system instructs Gemini to answer using the retrieved context and avoid using general knowledge when the required information is not available.
 
@@ -317,17 +348,7 @@ I don't have enough information in the provided documents.
 
 An important part of the project is understanding that **similarity score is a ranking signal, not a probability of relevance**.
 
-For example:
-
-```text
-Query:
-How many leaves?
-
-0.5988 → Leave Policy
-0.5844 → Casual Leave entitlement
-```
-
-While:
+For example, an unrelated question can still return semantically nearby documents:
 
 ```text
 Query:
@@ -338,6 +359,22 @@ Annual bonus policy?
 ```
 
 The higher score does not necessarily mean the result is relevant.
+
+The current RAG pipeline therefore applies a similarity threshold after Top-K retrieval:
+
+```text
+Vector Search
+      ↓
+Top-K
+      ↓
+Similarity Threshold
+      ↓
+Relevant Context
+      ↓
+LLM
+```
+
+The current threshold is a POC starting value, not a universal production value. It should be evaluated and tuned against a representative question set.
 
 This demonstrates why production RAG requires more than simply:
 
@@ -360,8 +397,6 @@ Relevant Context
       ↓
 LLM
 ```
-
----
 
 # 💬 Conversation Memory
 
@@ -454,8 +489,40 @@ Configure your Gemini settings:
 
 ## Run
 
+Normal chat/query mode:
+
 ```bash
 dotnet run --project AIEngineering.Console
+```
+
+Document ingestion mode:
+
+```bash
+dotnet run --project AIEngineering.Console -- --ingest
+```
+
+## PostgreSQL + pgvector
+
+The current RAG implementation uses a local Docker PostgreSQL instance with pgvector.
+
+Example:
+
+```bash
+docker run --name ai-postgres -e POSTGRES_USER=aiuser -e POSTGRES_PASSWORD=aipassword -e POSTGRES_DB=aiengineering -p 5433:5432 -d pgvector/pgvector:pg17
+```
+
+The host port is `5433` because port `5432` is already used by another local PostgreSQL instance.
+
+Enable pgvector:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+```
+
+Embeddings are stored as:
+
+```sql
+embedding vector(3072)
 ```
 
 ---
@@ -483,65 +550,52 @@ Key goals:
 
 # 📅 Current Progress
 
-| Milestone             | Status |
-| --------------------- | ------ |
-| Initial Project Setup | ✅      |
-| Gemini Integration    | ✅      |
-| Interactive Chat      | ✅      |
-| Conversation Memory   | ✅      |
-| System Prompts        | ✅      |
-| Embeddings            | ✅      |
-| Semantic Search       | ✅      |
-| Cosine Similarity     | ✅      |
-| Top-K Retrieval       | ✅      |
-| Basic RAG             | ✅      |
-| Vector Database       | ⏳      |
-| Hybrid Search         | ⏳      |
-| Reranking             | ⏳      |
-| AI Agents             | ⏳      |
-| Azure OpenAI          | ⏳      |
-
----
+| Milestone | Status |
+|-----------|--------|
+| Initial Project Setup | ✅ |
+| Gemini Integration | ✅ |
+| Interactive Chat | ✅ |
+| Conversation Memory | ✅ |
+| System Prompts | ✅ |
+| Embeddings | ✅ |
+| Semantic Search | ✅ |
+| Cosine Similarity | ✅ |
+| Top-K Retrieval | ✅ |
+| Basic RAG | ✅ |
+| PostgreSQL + pgvector | ✅ |
+| Persistent Vector Storage | ✅ |
+| Database Vector Search | ✅ |
+| Document Ingestion Separation | ✅ |
+| Similarity Threshold | ✅ |
+| Hybrid Search | ⏳ |
+| Reranking | ⏳ |
+| Retrieval Evaluation | ⏳ |
+| AI Agents | ⏳ |
+| Azure OpenAI | ⏳ |
 
 # 🗺️ Next Step
 
-The next major milestone is moving from:
+The next milestone is to improve retrieval quality and make the RAG pipeline more robust.
+
+Current flow:
 
 ```text
-In-Memory Vector Search
-```
-
-to:
-
-```text
+User Question
+      ↓
+Query Embedding
+      ↓
 PostgreSQL + pgvector
+      ↓
+Top-K Retrieval
+      ↓
+Similarity Threshold
+      ↓
+PromptBuilder
+      ↓
+Grounded LLM Response
 ```
 
-The target architecture is:
-
-```text
-Documents
-    ↓
-Chunking
-    ↓
-Embeddings
-    ↓
-PostgreSQL + pgvector
-    │
-    │
-    ▼
-Query → Vector Search
-          ↓
-       Top-K Chunks
-          ↓
-       RAG Prompt
-          ↓
-          LLM
-```
-
-This will introduce persistent vector storage, database-level similarity search, metadata filtering, and a more production-oriented RAG architecture.
-
----
+Next areas include metadata filtering, hybrid search, reranking, retrieval evaluation, source citations, structured outputs, and function/tool calling.
 
 # 📄 License
 

@@ -13,6 +13,6 @@ namespace AIEngineering.Console.Models
         public string Content { get; set; } = string.Empty;
 
         public string Source { get; set; } = string.Empty;
-        public double[] Embedding { get; set; } = Array.Empty<double>();
+        public float[] Embedding { get; set; } = Array.Empty<float>();
     }
 }

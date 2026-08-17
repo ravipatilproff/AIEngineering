@@ -8,6 +8,6 @@ namespace AIEngineering.Console.Services
 {
     public interface IEmbeddingService
     {
-        Task<double[]> CreateEmbeddingAsync(string text);
+        Task<float[]> CreateEmbeddingAsync(string text);
     }
 }

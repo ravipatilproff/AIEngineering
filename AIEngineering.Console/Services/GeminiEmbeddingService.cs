@@ -20,13 +20,13 @@ namespace AIEngineering.Console.Services
             _options = options.Value;
             _client = new Client(apiKey: _options.ApiKey);
         }
-        public async Task<double[]> CreateEmbeddingAsync(string text)
+        public async Task<float[]> CreateEmbeddingAsync(string text)
         {
-            var response = await _client.Models.EmbedContentAsync   (
+            var response = await _client.Models.EmbedContentAsync(
                 model: _options.EmbeddingModel,
                 contents: text
             );
-            return response.Embeddings[0].Values.ToArray();
+            return response.Embeddings[0].Values.Select(x => (float)x).ToArray();
         }
     }
 }
